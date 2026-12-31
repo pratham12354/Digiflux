@@ -1,4 +1,3 @@
-
 import { Suspense } from "react";
 import { DashboardAuthGuard } from "@/features/auth/components/DashboardAuthGuard";
 import { DashboardContent } from "@/features/dashboard/components/DashboardContent";

@@ -1,4 +1,3 @@
-
 import type { ChatRequest } from "../types/chat.types";
 
 export const askQuestion = async (

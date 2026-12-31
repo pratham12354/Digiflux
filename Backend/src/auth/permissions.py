@@ -1,4 +1,3 @@
-
 from fastapi import Depends, HTTPException, status
 
 from src.auth.dependencies import get_current_user
