@@ -48,6 +48,7 @@ def process_documents():
     # 7. Store chunks and metadata in ChromaDB
     vector_store = store_documents(chunks)
 
+
     return chunks
 
 

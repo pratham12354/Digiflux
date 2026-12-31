@@ -17,9 +17,11 @@ def retrieve_documents(question: str, user_role: str):
     else:
         raise ValueError("Invalid user role.")
 
+    search_query = f"{question} Leave Policy team lead department head leave approval"
+
     results = vector_store.similarity_search(
-        query=question,
-        k=5,
+        query=search_query,
+        k=3,
         filter={
             "allowed_roles": {
                 "$in": allowed_roles

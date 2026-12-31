@@ -128,3 +128,13 @@
     @apply font-sans;
   }
 }
+
+/* Hide scrollbar but preserve scrolling */
+.chat-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.chat-scrollbar::-webkit-scrollbar {
+  display: none;
+}
