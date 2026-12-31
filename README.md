@@ -6,43 +6,41 @@ The application implements **Role-Based Access Control (RBAC)** to ensure that u
 
 ## Features
 
-- User registration and login.
-- JWT-based authentication.
-- Role-based document access for HR and employees.
-- AI-powered question answering using RAG.
-- Automated document metadata extraction using an LLM.
-- Semantic document search using HuggingFace embeddings and ChromaDB.
-- Streaming chat responses.
+- User registration and login (`hr` and `employee` roles).
+- JWT-based authentication stored in an `httpOnly` cookie via Next.js API routes.
+- Role-based document access enforced at vector retrieval time.
+- AI-powered question answering using RAG (`k=3` retrieved chunks per query).
+- Hybrid ingestion metadata extraction (Groq structured output + deterministic Python access-tag parsing).
+- Semantic document search using HuggingFace embeddings (`sentence-transformers/all-MiniLM-L6-v2`) and ChromaDB.
+- Streaming chat responses (`StreamingResponse` + progressive UI rendering).
 - Next.js dashboard with a chat interface.
 - MySQL database for user and authentication data.
 
 ## Technology Stack
 
 ### Frontend
-- Next.js
-- React
+- Next.js (`16.5.3`, App Router)
+- React (`19.3.1`)
 - TypeScript
-- Tailwind CSS
+- Tailwind CSS & shadcn/ui
 - Redux Toolkit
 - TanStack Query
 - Axios
-- React Hook Form
-- Zod
+- React Hook Form & Zod
 
 ### Backend
 - Python
-- FastAPI
-- SQLAlchemy
+- FastAPI & Uvicorn
+- SQLAlchemy & PyMySQL
 - MySQL
-- JWT Authentication
-- pwdlib
+- JWT Authentication (`python-jose`)
+- Password hashing (`pwdlib[argon2]`)
 
 ### AI and RAG
-- LangChain
-- Groq API
-- `openai/gpt-oss-120b`
-- HuggingFace Sentence Transformers
-- ChromaDB
+- LangChain (`langchain-core`, `langchain-groq`, `langchain-huggingface`, `langchain-chroma`, `langchain-text-splitters`, `langchain-community`)
+- Groq API (`openai/gpt-oss-120b` by default)
+- HuggingFace Sentence Transformers (`sentence-transformers/all-MiniLM-L6-v2`)
+- ChromaDB (local persistent vector store)
 
 ## Project Architecture
 
@@ -62,12 +60,14 @@ Digiflux/
 │   │   ├── schemas/
 │   │   ├── services/
 │   │   └── vectorstore/
-│   ├── documents/
+│   ├── documents/          # Git-ignored UTF-8 .txt company documents
+│   ├── chroma_db/          # Git-ignored local ChromaDB persistence
 │   ├── requirements.txt
 │   └── .env.example
 │
 ├── Frontend/
 │   ├── app/
+│   │   └── api/            # Next.js BFF proxy routes (auth & streaming chat)
 │   ├── components/
 │   ├── features/
 │   ├── lib/
@@ -79,55 +79,72 @@ Digiflux/
 └── README.md
 ```
 
+## Approach Chosen
+
+### 1. Enforcing RBAC at Vector Retrieval (Not in the LLM Prompt)
+
+Authorization is enforced in `Backend/src/retrieval/retriever.py` **before** any context is passed to the LLM:
+
+| User Role | ChromaDB `allowed_roles` Filter | Accessible Documents |
+|---|---|---|
+| `hr` | `["hr_only", "all_employees"]` | HR-only and shared company documents |
+| `employee` | `["all_employees"]` | Shared company documents only |
+
+- **Why this approach:** Prompt-only access instructions can be bypassed through prompt injection or leakage. Filtering at ChromaDB query time guarantees unauthorized chunks never enter the LLM context window.
+- **Role lookup from DB:** `get_current_user` decodes the JWT `sub` claim and fetches the current `User` record from MySQL rather than trusting a client-supplied role field.
+
+### 2. Hybrid Metadata Extraction + Deterministic Access Parsing
+
+During ingestion (`Backend/src/ingestion/pipeline.py`), each `.txt` document is cleaned, tagged, split (`RecursiveCharacterTextSplitter` with `chunk_size=600`, `chunk_overlap=100`), and embedded into ChromaDB:
+
+- **LLM for descriptive metadata:** `extract_metadata` uses Groq (`ChatGroq.with_structured_output(DocumentMetadata)`) to extract `document_name`, `document_type`, and optional publication `month`/`year`.
+- **Python regex for access control:** The `Access: All employees` or `Access: HR only` line is validated strictly in Python (`re.findall`). Ingestion fails fast if a document has zero or multiple access lines.
+- **Why this approach:** Using an LLM for descriptive classification avoids brittle keyword rules, while keeping authorization tags strictly deterministic prevents hallucinated or misclassified permissions.
+- **Deterministic chunk IDs:** Document IDs use `uuid.uuid5(uuid.NAMESPACE_URL, source)` paired with `chunk_index` (`{document_id}_{chunk_index}`) so re-running ingestion updates existing chunk IDs consistently.
+
+### 3. Local Embeddings + Cloud LLM Inference
+
+- **Embeddings:** `sentence-transformers/all-MiniLM-L6-v2` runs locally via `HuggingFaceEmbeddings`, keeping embedding generation free and avoiding external embedding API rate limits.
+- **LLM Generation:** Groq (`ChatGroq`, defaulting to `openai/gpt-oss-120b` with `temperature=0`) handles metadata extraction and response generation for fast streaming throughput.
+
+### 4. Next.js BFF Proxy with `httpOnly` Cookies
+
+- Frontend login (`/api/auth/login`), session verification (`/api/auth/me`), logout (`/api/auth/logout`), and chat streaming (`/api/chat/ask`) route through Next.js Route Handlers.
+- The FastAPI JWT `access_token` is stored in an `httpOnly`, `SameSite=lax` cookie instead of `localStorage`, preventing client-side JavaScript from reading the raw token while forwarding `Authorization: Bearer <token>` server-to-server to FastAPI.
+
+### 5. Streaming RAG Pipeline & Prompt Hardening
+
+- `Backend/src/chatbot/prompt.py` wraps retrieved chunks inside `<document_context>` tags, instructs the model to treat retrieved content as untrusted data (not instructions), and falls back to `"I don't have that information."` when context is missing.
+- `Backend/src/chatbot/chain.py` retrieves the top `k=3` matching chunks and streams tokens through FastAPI `StreamingResponse` (`text/plain`) to the frontend, where `useChat` progressively renders text in the chat UI.
+
 ## How It Works
 
 ### 1. Authentication
 
-- Users register and log in through the frontend.
-- Passwords are securely hashed using pwdlib.
-- JWT authentication protects backend endpoints.
-- User information and roles are stored in MySQL.
+- Users register via FastAPI (`/auth/register`) with Argon2 password hashing (`pwdlib`) and log in through Next.js (`/api/auth/login` -> `/auth/login`).
+- JWTs are signed with `HS256` and verified on protected FastAPI routes via `HTTPBearer`.
+- User profiles and roles are stored in the MySQL `users` table.
 
 ### 2. Document Ingestion
 
-The ingestion pipeline processes company documents through the following steps:
+The offline ingestion pipeline (`python -m src.ingestion.pipeline`) processes company documents through the following steps:
 
-1. Load company text documents.
-2. Clean and preprocess document content.
-3. Extract structured metadata using the Groq LLM.
-4. Validate document access permissions.
-5. Split documents into smaller chunks.
-6. Generate vector embeddings using HuggingFace Sentence Transformers.
-7. Store document chunks and metadata in ChromaDB.
+1. Load UTF-8 `.txt` documents from `Backend/documents/`.
+2. Clean and normalize whitespace (`clean_text`).
+3. Extract structured metadata via Groq and validate the single `Access:` declaration in Python.
+4. Generate a deterministic `document_id` from the filename.
+5. Split documents into chunks (`chunk_size=600`, `chunk_overlap=100`) and attach `chunk_index`.
+6. Generate embeddings with `sentence-transformers/all-MiniLM-L6-v2` and persist them in `Backend/chroma_db/`.
 
-### 3. Role-Based Access Control
-
-Each document contains metadata that defines which users can access it.
-
-| User Role | Accessible Documents |
-|---|---|
-| HR | HR-only and shared documents |
-| Employee | Shared documents only |
-
-The backend enforces access permissions during document retrieval using ChromaDB metadata filters.
-
-### 4. Question Answering
+### 3. Question Answering & Streaming
 
 When an authenticated user submits a question:
 
-1. The backend identifies the authenticated user's role.
-2. The retriever performs semantic similarity search in ChromaDB.
-3. A metadata filter restricts results according to the user's permissions.
-4. The top 5 relevant document chunks are retrieved.
-5. The retrieved context and user question are passed to the Groq LLM.
-6. The LLM generates a context-aware response.
-7. The backend streams the generated response to the frontend.
-
-### 5. Streaming Responses
-
-Digiflux uses FastAPI's `StreamingResponse` and LangChain's streaming functionality to deliver generated answer chunks progressively instead of waiting for the complete response.
-
-This provides a more interactive chat experience.
+1. Next.js `/api/chat/ask` reads the `access_token` cookie and forwards the request to FastAPI `POST /chat/ask`.
+2. FastAPI resolves `current_user.role` from MySQL.
+3. The retriever runs semantic similarity search in ChromaDB (`k=3`) filtered by `allowed_roles`.
+4. If matching chunks exist, the context and question are passed to `ChatGroq` (`GROQ_MODEL`, default `openai/gpt-oss-120b`); otherwise a fallback message is yielded.
+5. FastAPI `StreamingResponse` streams chunks progressively back through Next.js to the chat UI.
 
 ## Getting Started
 
