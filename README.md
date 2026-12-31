@@ -162,7 +162,7 @@ Install the following before setting up the project:
 ### 1. Clone the Repository
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/pratham12354/Digiflux/edit/main
 cd Digiflux
 ```
 
