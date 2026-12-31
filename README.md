@@ -146,16 +146,18 @@ When an authenticated user submits a question:
 4. If matching chunks exist, the context and question are passed to `ChatGroq` (`GROQ_MODEL`, default `openai/gpt-oss-120b`); otherwise a fallback message is yielded.
 5. FastAPI `StreamingResponse` streams chunks progressively back through Next.js to the chat UI.
 
-## Getting Started
+## Setup Steps
 
 ### Prerequisites
 
-Install the following:
+Install the following before setting up the project:
 
-- Python
+- Python (3.10+ recommended)
 - Node.js and npm
-- MySQL Server
-- Groq API key
+- MySQL Server (running locally or accessible over the network)
+- A Groq API key
+
+> **No API keys in repository:** Real credentials (`.env`, `.env.local`, `.env.*`), `Backend/documents/`, and `Backend/chroma_db/` are excluded via `.gitignore`. Only `.env.example` placeholder templates are tracked.
 
 ### 1. Clone the Repository
 
@@ -166,25 +168,27 @@ cd Digiflux
 
 ### 2. Backend Setup
 
-Navigate to the Backend directory:
+Navigate to the `Backend` directory (all backend commands below assume `Backend/` as your working directory because `documents/` and `./chroma_db` are resolved relative to it):
 
 ```bash
 cd Backend
 ```
 
-Create a virtual environment:
-
-```bash
-python -m venv .venv
-```
-
-Activate it on Windows:
+Create and activate a virtual environment:
 
 ```powershell
+# Windows (PowerShell)
+python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+```bash
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Install Python dependencies:
 
 ```bash
 python -m pip install -r requirements.txt
@@ -192,17 +196,25 @@ python -m pip install -r requirements.txt
 
 ### 3. Configure Backend Environment
 
-Create your environment file:
+Create `Backend/.env` from the example template:
 
 ```powershell
+# Windows (PowerShell)
 Copy-Item .env.example .env
 ```
 
-Configure `Backend/.env` with your own credentials:
+```bash
+# macOS / Linux
+cp .env.example .env
+```
+
+Edit `Backend/.env` with your own credentials (never commit this file):
 
 ```dotenv
 # Groq API
 GROQ_API_KEY=your_groq_api_key
+# Optional: defaults to openai/gpt-oss-120b in src/config/settings.py
+# GROQ_MODEL=openai/gpt-oss-120b
 
 # MySQL Database
 MYSQL_HOST=localhost
@@ -217,7 +229,7 @@ JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 ```
 
-Create the MySQL database manually:
+Create the MySQL database manually if it does not exist yet:
 
 ```sql
 CREATE DATABASE your_database_name;
@@ -225,7 +237,7 @@ CREATE DATABASE your_database_name;
 
 ### 4. Initialize MySQL Tables
 
-From the Backend directory, run:
+From the `Backend` directory, create the `users` table:
 
 ```bash
 python -m src.database.init_db
@@ -233,114 +245,93 @@ python -m src.database.init_db
 
 ### 5. Add Company Documents
 
-Place your company `.txt` documents inside:
+Create `Backend/documents/` (if not already present) and place UTF-8 `.txt` files inside it:
 
 ```text
 Backend/
 └── documents/
+    ├── leave_policy.txt
+    └── hr_guidelines.txt
 ```
 
-**Document access format**
+**Required access declaration**
 
-Every document must contain exactly one valid access declaration.
-
-For documents accessible to all employees:
+Every `.txt` file must include **exactly one** access line on its own line (case-insensitive):
 
 ```text
 Access: All employees
 ```
 
-For HR-only documents:
+or:
 
 ```text
 Access: HR only
 ```
 
-The access declaration must be on its own line.
-
 **Important:**
 
-- Only `.txt` files are currently supported.
-- Documents must use UTF-8 encoding.
-- Every document must contain exactly one valid access declaration.
-- Do not upload confidential company documents to a public repository.
-- The `Backend/documents/` directory is excluded from Git.
+- Only UTF-8 `.txt` files are supported.
+- Documents with zero or multiple `Access:` lines fail validation during ingestion.
+- Keep confidential company documents out of version control (`Backend/documents/` is git-ignored).
 
 ### 6. Run Document Ingestion
 
-From the Backend directory:
+From the `Backend` directory:
 
 ```bash
 python -m src.ingestion.pipeline
 ```
 
-This processes the documents, generates embeddings, extracts metadata, and stores the resulting chunks in the local ChromaDB database.
+This loads `documents/*.txt`, extracts metadata via Groq, validates `Access:` permissions, chunks the text (`600` chars / `100` overlap), downloads/loads `sentence-transformers/all-MiniLM-L6-v2` on first run, and persists embeddings to `Backend/chroma_db/`.
 
-A valid Groq API key is required because metadata extraction uses the Groq LLM.
+> A valid `GROQ_API_KEY` and internet access are required for metadata extraction (and first-time HuggingFace model download).
 
-### 7. Start the Backend
+### 7. Start the Backend Server
 
-From the Backend directory:
+From the `Backend` directory:
 
 ```bash
 uvicorn src.api.main:app --reload
 ```
 
-Backend URL:
-
-```text
-http://localhost:8000
-```
-
-API documentation:
-
-```text
-http://localhost:8000/docs
-```
-
-Health check:
-
-```text
-http://localhost:8000/health
-```
+- Backend root: `http://localhost:8000`
+- Swagger UI docs: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
 
 ### 8. Frontend Setup
 
-Open another terminal and navigate to the Frontend directory:
+Open a second terminal and navigate to `Frontend/`:
 
 ```bash
 cd Frontend
-```
-
-Install dependencies:
-
-```bash
 npm install
 ```
 
-Create the frontend environment file:
+Create the frontend environment file (`.env.local` or `.env`):
 
 ```powershell
+# Windows (PowerShell)
 Copy-Item .env.example .env.local
 ```
 
-Configure `Frontend/.env.local`:
+```bash
+# macOS / Linux
+cp .env.example .env.local
+```
+
+Ensure `Frontend/.env.local` points to your running FastAPI backend:
 
 ```dotenv
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-Start the frontend:
+Start the Next.js development server:
 
 ```bash
 npm run dev
 ```
 
-Frontend URL:
-
-```text
-http://localhost:3000
-```
+Open `http://localhost:3000` in your browser, register an `employee` or `hr` account, log in, and ask questions about your ingested documents.
 
 ## Available Frontend Commands
 
@@ -353,7 +344,7 @@ http://localhost:3000
 
 ## Important Configuration
 
-The backend CORS configuration currently allows requests from:
+The backend CORS configuration (`Backend/src/api/main.py`) allows requests from:
 
 ```python
 allow_origins=[
@@ -361,7 +352,7 @@ allow_origins=[
 ]
 ```
 
-If the frontend runs on a different origin, update the backend CORS configuration accordingly.
+If the frontend runs on a different origin, update `allow_origins` in `Backend/src/api/main.py` accordingly.
 
 ## Known Limitations
 
