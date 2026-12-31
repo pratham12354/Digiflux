@@ -38,3 +38,6 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.swp
+
+# Private HR documents
+Backend/documents/
