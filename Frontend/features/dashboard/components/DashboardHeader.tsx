@@ -1,7 +1,7 @@
-
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAppSelector } from "@/store/hooks";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 
@@ -14,6 +14,8 @@ export function DashboardHeader() {
       <h1 className="text-xl font-bold">RAG Application</h1>
 
       <div className="flex items-center gap-4">
+        <ThemeToggle />
+
         <span className="text-sm font-medium">
           {user?.name}
         </span>

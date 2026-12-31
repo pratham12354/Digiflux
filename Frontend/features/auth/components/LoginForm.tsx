@@ -24,6 +24,7 @@ export function LoginForm() {
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -36,6 +37,11 @@ export function LoginForm() {
   const onSubmit = (data: LoginFormValues) => {
     loginMutation.mutate(data, {
       onSuccess: () => {
+        reset({
+          email: "",
+          password: "",
+        });
+
         router.push("/dashboard");
       },
     });
@@ -45,7 +51,7 @@ export function LoginForm() {
     loginMutation.error
   )
     ? loginMutation.error.response?.data?.detail ??
-    "Login failed. Please try again."
+      "Login failed. Please try again."
     : "Login failed. Please try again.";
 
   return (
@@ -54,10 +60,10 @@ export function LoginForm() {
       className="space-y-5"
       autoComplete="off"
     >
-
       {/* Email */}
       <div className="space-y-2">
         <Label htmlFor="email">Email Address</Label>
+
         <Input
           id="email"
           type="email"
@@ -77,6 +83,7 @@ export function LoginForm() {
       {/* Password */}
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
+
         <Input
           id="password"
           type="password"
@@ -109,11 +116,8 @@ export function LoginForm() {
         className="w-full"
         disabled={loginMutation.isPending}
       >
-        {loginMutation.isPending
-          ? "Signing in..."
-          : "Sign In"}
+        {loginMutation.isPending ? "Signing in..." : "Sign In"}
       </Button>
-
     </form>
   );
 }
