@@ -356,20 +356,21 @@ If the frontend runs on a different origin, update `allow_origins` in `Backend/s
 
 ## Known Limitations
 
-- Document ingestion currently supports `.txt` files only.
-- ChromaDB uses local persistent storage in `Backend/chroma_db/`.
-- A fresh installation requires document ingestion to populate the vector database.
-- Metadata extraction requires a working Groq API key.
-- The current CORS configuration is configured for local frontend development.
-- Company documents are not included in the repository and must be supplied separately.
+- **Self-selected roles during registration:** `POST /auth/register` (`Backend/src/schemas/user.py`) and the frontend signup form (`RegisterForm.tsx`) allow users to select `"hr"` or `"employee"` directly without admin approval or invite verification.
+- **Hardcoded query augmentation & `k=3` retrieval:** `Backend/src/retrieval/retriever.py` appends `" Leave Policy team lead department head leave approval"` to every search query and retrieves only the top `k=3` chunks, which can bias results on unrelated policy topics or omit context on broad questions.
+- **Single-turn Q&A without persisted history:** `POST /chat/ask` accepts only the current `question` without prior conversation turns, and chat messages live only in component state (`DashboardContent.tsx`) so refreshing clears history.
+- **`.txt`-only CLI ingestion without stale-chunk cleanup:** `Backend/src/ingestion/loader.py` only reads UTF-8 `.txt` files from `Backend/documents/` via CLI. PDF/DOCX uploads are not supported, and re-running ingestion does not delete chunks from removed or shortened files in `Backend/chroma_db/`.
+- **No source citations & plain-text UI rendering:** `stream_question` yields `text/plain` chunks without returning source document names/metadata, and `ChatResponse.tsx` displays responses with `whitespace-pre-wrap` rather than a Markdown renderer.
+- **Hardcoded metadata model & external Groq dependency:** `Backend/src/ingestion/metadata_extractor.py` hardcodes `openai/gpt-oss-120b` (unlike `chat` which reads `GROQ_MODEL`), and both ingestion and chat require a valid `GROQ_API_KEY` and internet connectivity.
+- **Local persistence & development CORS:** ChromaDB uses local disk storage (`Backend/chroma_db/`), which is not shared across distributed backend instances, and FastAPI CORS (`Backend/src/api/main.py`) currently allows only `http://localhost:3000`.
+- **No rate limiting, token blocklist, or automated tests:** Logout clears the `access_token` cookie on the frontend without server-side JWT revocation, endpoints have no rate limiting, and the repository currently has no automated test suite.
+- **Company documents not included:** `Backend/documents/` is git-ignored and must be populated locally before running ingestion.
 
 ## Security Notes
 
-- Never commit real `.env` or `.env.local` files.
-- Never expose API keys, database passwords, or JWT secrets.
-- Use only documents you are authorized to process.
-- Keep private HR documents outside public repositories.
-- Never bypass document access validation during retrieval.
+- **No API keys in Git:** Never commit `.env`, `.env.local`, or real `GROQ_API_KEY`, `MYSQL_PASSWORD`, or `JWT_SECRET_KEY` values—only `.env.example` templates belong in version control.
+- **Protect private documents:** Keep sensitive HR documents inside `Backend/documents/` (excluded in `.gitignore`) and never commit them to a public repository.
+- **Preserve retrieval-time RBAC:** Never remove or bypass the `allowed_roles` ChromaDB filter in `Backend/src/retrieval/retriever.py`.
 
 ## License
 
