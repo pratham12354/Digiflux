@@ -12,8 +12,8 @@ The application implements **Role-Based Access Control (RBAC)** to ensure that u
 - AI-powered question answering using RAG (`k=3` retrieved chunks per query).
 - Hybrid ingestion metadata extraction (Groq structured output + deterministic Python access-tag parsing).
 - Semantic document search using HuggingFace embeddings (`sentence-transformers/all-MiniLM-L6-v2`) and ChromaDB.
-- Streaming chat responses (`StreamingResponse` + progressive UI rendering).
-- Next.js dashboard with a chat interface.
+- Streaming chat responses (`StreamingResponse` + progressive Markdown/GFM rendering).
+- Next.js dashboard with a chat interface and light/dark theme toggle (`next-themes`).
 - MySQL database for user and authentication data.
 
 ## Technology Stack
@@ -22,7 +22,8 @@ The application implements **Role-Based Access Control (RBAC)** to ensure that u
 - Next.js (`16.5.3`, App Router)
 - React (`19.3.1`)
 - TypeScript
-- Tailwind CSS & shadcn/ui
+- Tailwind CSS, shadcn/ui & `next-themes`
+- `react-markdown` & `remark-gfm`
 - Redux Toolkit
 - TanStack Query
 - Axios
@@ -360,7 +361,7 @@ If the frontend runs on a different origin, update `allow_origins` in `Backend/s
 - **Hardcoded query augmentation & `k=3` retrieval:** `Backend/src/retrieval/retriever.py` appends `" Leave Policy team lead department head leave approval"` to every search query and retrieves only the top `k=3` chunks, which can bias results on unrelated policy topics or omit context on broad questions.
 - **Single-turn Q&A without persisted history:** `POST /chat/ask` accepts only the current `question` without prior conversation turns, and chat messages live only in component state (`DashboardContent.tsx`) so refreshing clears history.
 - **`.txt`-only CLI ingestion without stale-chunk cleanup:** `Backend/src/ingestion/loader.py` only reads UTF-8 `.txt` files from `Backend/documents/` via CLI. PDF/DOCX uploads are not supported, and re-running ingestion does not delete chunks from removed or shortened files in `Backend/chroma_db/`.
-- **No source citations & plain-text UI rendering:** `stream_question` yields `text/plain` chunks without returning source document names/metadata, and `ChatResponse.tsx` displays responses with `whitespace-pre-wrap` rather than a Markdown renderer.
+- **No source citations in responses:** `stream_question` yields `text/plain` chunks without returning source document names or chunk metadata to the UI.
 - **Hardcoded metadata model & external Groq dependency:** `Backend/src/ingestion/metadata_extractor.py` hardcodes `openai/gpt-oss-120b` (unlike `chat` which reads `GROQ_MODEL`), and both ingestion and chat require a valid `GROQ_API_KEY` and internet connectivity.
 - **Local persistence & development CORS:** ChromaDB uses local disk storage (`Backend/chroma_db/`), which is not shared across distributed backend instances, and FastAPI CORS (`Backend/src/api/main.py`) currently allows only `http://localhost:3000`.
 - **No rate limiting, token blocklist, or automated tests:** Logout clears the `access_token` cookie on the frontend without server-side JWT revocation, endpoints have no rate limiting, and the repository currently has no automated test suite.
