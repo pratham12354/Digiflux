@@ -45,13 +45,8 @@ def process_documents():
     for index, chunk in enumerate(chunks):
         chunk.metadata["chunk_index"] = index
 
-    print("Total documents:", len(documents))
-    print("Total chunks:", len(chunks))
-
     # 7. Store chunks and metadata in ChromaDB
     vector_store = store_documents(chunks)
-
-    print("Documents and metadata stored successfully!")
 
     return chunks
 

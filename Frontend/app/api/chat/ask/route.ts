@@ -27,12 +27,33 @@ export async function POST(request: NextRequest) {
       }
     );
 
-    const data = await response.json();
+    if (!response.ok) {
+      const error = await response.json();
 
-    return NextResponse.json(data, {
+      return NextResponse.json(error, {
+        status: response.status,
+      });
+    }
+
+    if (!response.body) {
+      return NextResponse.json(
+        { detail: "Streaming response unavailable" },
+        { status: 500 }
+      );
+    }
+
+    return new Response(response.body, {
       status: response.status,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
     });
-  } catch {
+
+  } catch (error) {
+    console.error("Chat API error:", error);
+
     return NextResponse.json(
       { detail: "Unable to connect to chat service" },
       { status: 500 }

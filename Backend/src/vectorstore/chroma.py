@@ -1,7 +1,11 @@
+
+from functools import lru_cache
+
 from langchain_chroma import Chroma
 from src.ingestion.embedding import get_embedding_model
 
 
+@lru_cache(maxsize=1)
 def get_vector_store():
 
     embedding_model = get_embedding_model()
@@ -37,7 +41,5 @@ def store_documents(chunks):
         documents=chunks,
         ids=chunk_ids
     )
-
-    print("Documents successfully stored in ChromaDB!")
 
     return vector_store

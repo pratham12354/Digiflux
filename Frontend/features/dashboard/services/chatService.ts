@@ -1,12 +1,10 @@
 
-import type {
-  ChatRequest,
-  ChatResponse,
-} from "../types/chat.types";
+import type { ChatRequest } from "../types/chat.types";
 
 export const askQuestion = async (
-  data: ChatRequest
-): Promise<ChatResponse> => {
+  data: ChatRequest,
+  onChunk: (chunk: string) => void
+): Promise<void> => {
   const response = await fetch("/api/chat/ask", {
     method: "POST",
     headers: {
@@ -15,13 +13,41 @@ export const askQuestion = async (
     body: JSON.stringify(data),
   });
 
-  const result = await response.json();
-
   if (!response.ok) {
+    const result = await response.json();
     throw new Error(
       result.detail || "Failed to get chatbot response"
     );
   }
 
-  return result;
+  if (!response.body) {
+    throw new Error("Response stream is not available");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      const chunk = decoder.decode(value, {
+        stream: true,
+      });
+
+      if (chunk) {
+        onChunk(chunk);
+      }
+    }
+
+    const remaining = decoder.decode();
+
+    if (remaining) {
+      onChunk(remaining);
+    }
+  } finally {
+    reader.releaseLock();
+  }
 };
